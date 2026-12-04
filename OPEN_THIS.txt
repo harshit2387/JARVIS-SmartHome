@@ -1,0 +1,14 @@
+Open this folder in Android Studio:
+
+  C:\Users\sharm\AndroidStudioProjects\JARVIS-SmartHome
+
+Do not open:
+  C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Android Studio
+
+Double-click Open-in-Android-Studio.bat in this folder, or on the Desktop:
+  C:\Users\sharm\OneDrive\Desktop\Android\Open-JARVIS-in-Android-Studio.bat
+
+Java for Gradle is Android Studio's bundled JBR. A debug APK is at:
+  app\build\outputs\apk\debug\app-debug.apk
+
+Firmware (ESP32 relays + ESP32-S3 TFT) is in the firmware folder.
