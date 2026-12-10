@@ -1,0 +1,95 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - "v*"
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  android-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/gradle-build-action@v3
+
+      - name: Run Android unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  firmware-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare example Wi-Fi headers for build check
+        run: |
+          cp firmware/ControllerESP32/wifi_config.example.h firmware/ControllerESP32/wifi_config.h
+          cp firmware/TFT_ESP32S3/JARVIS_TFT_ESP32S3/wifi_config.example.h firmware/TFT_ESP32S3/JARVIS_TFT_ESP32S3/wifi_config.h
+
+      - name: Install arduino-cli
+        uses: arduino/setup-arduino-cli@v1
+        with:
+          version: latest
+
+      - name: Configure ESP32 board package and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install "ArduinoJson" "Adafruit GFX Library" "Adafruit ST7735 and ST7789 Library"
+
+      - name: Compile ESP32 Relay Controller sketch
+        run: arduino-cli compile --fqbn esp32:esp32:esp32 firmware/ControllerESP32/ControllerESP32.ino
+
+      - name: Compile ESP32-S3 TFT Client sketch
+        run: arduino-cli compile --fqbn esp32:esp32:esp32s3 firmware/TFT_ESP32S3/JARVIS_TFT_ESP32S3/JARVIS_TFT_ESP32S3.ino
+
+  release:
+    needs: [ android-ci, firmware-ci ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built APK
+        uses: actions/download-artifact@v4
+        with:
+          name: jarvis-debug-apk
+          path: release-assets
+
+      - name: Rename APK with release tag
+        run: mv release-assets/app-debug.apk "release-assets/JARVIS-SmartHome-${GITHUB_REF_NAME}.apk"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/JARVIS-SmartHome-${{ github.ref_name }}.apk
